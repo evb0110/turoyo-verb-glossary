@@ -23,7 +23,9 @@ export function getAuth(event?: H3Event) {
             schema,
         }),
         session: {
-            expiresIn: 60 * 60 * 24 * 30,
+            // Browsers (RFC 6265bis) and better-call cap cookie Max-Age at 400 days; 399 days stays
+            // safely under the cap while updateAge slides the session and cookie forward on active days.
+            expiresIn: 60 * 60 * 24 * 399,
             updateAge: 60 * 60 * 24,
             cookieCache: {
                 enabled: true,
