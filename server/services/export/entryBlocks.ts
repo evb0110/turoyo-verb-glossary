@@ -3,10 +3,12 @@ import type { IDocRun } from '~~/server/types/export/IDocRun'
 import type { TDocBlock } from '~~/server/types/export/TDocBlock'
 import type { TDocParagraphStyle } from '~~/server/types/export/TDocParagraphStyle'
 import type { IEntry } from '#shared/types/IEntry'
+import type { IEntryEtymology } from '#shared/types/IEntryEtymology'
 import type { IExample } from '#shared/types/IExample'
 import type { IProposal } from '#shared/types/IProposal'
 import type { IProposalReview } from '#shared/types/IProposalReview'
 import { entryLayout } from '#shared/utils/entryLayout'
+import { formatReviewDate } from '#shared/utils/formatReviewDate'
 import { idiomTokens } from '#shared/utils/idiomTokens'
 
 interface IEntryBlocksInput {
@@ -15,6 +17,7 @@ interface IEntryBlocksInput {
     entry: IEntry | null
     proposals: IProposal[] | null // null: the entry only, without suggestions
     reviews: ReadonlyMap<string, IProposalReview>
+    etymology?: IEntryEtymology | null
     level: 1 | 2 // the heading level of the root
 }
 
@@ -68,6 +71,11 @@ export function entryBlocks(input: IEntryBlocksInput): TDocBlock[] {
     heading(0, `entry:${id}`, [{ text: input.root }])
     if (entry?.head) paragraph('body', [{ text: entry.head }])
     if (!entry) paragraph('note', [{ text: 'Suggested new verb. This entry is not in the glossary yet.' }])
+    if (input.etymology) {
+        paragraph('label', [{ text: `Editorial etymology (${input.etymology.userName}, ${formatReviewDate(input.etymology.createdAt)})` }])
+        paragraph('body', [{ text: input.etymology.text }])
+        if (input.etymology.comment) paragraph('note', [{ text: `Comment: ${input.etymology.comment}` }])
+    }
     if (entry?.crossRefs.length)
         paragraph('body', [
             { text: 'See also ' },

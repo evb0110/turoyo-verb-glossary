@@ -23,7 +23,26 @@
                 <DocumentDownload :href="`/api/glossary/export/glossary${part ? `?${part}` : ''}`"/>
             </span>
         </div>
-        <SearchExplorer v-model="query" v-model:roots-only="rootsOnly" v-model:regex="regex"/>
+        <div class="controls">
+            <SearchExplorer v-model="query" v-model:roots-only="rootsOnly" v-model:regex="regex"/>
+            <label class="etymology-filter small">
+                <span class="muted">Etymology</span>
+                <select v-model="etymologyFilter">
+                    <option value="">
+                        All roots
+                    </option>
+                    <option value="missing">
+                        Needs etymology
+                    </option>
+                    <option value="uncertain">
+                        Uncertain in glossary
+                    </option>
+                    <option value="added">
+                        Added on site
+                    </option>
+                </select>
+            </label>
+        </div>
         <p v-if="showUndecidedError" class="error" role="alert">
             The Undecided counts could not be loaded, so that column is empty.
             <button type="button" class="btn-link" @click="refreshUndecided()">
@@ -40,9 +59,11 @@
             {{ filter.error }}
         </p>
         <p v-else-if="!error && filtering && !shown.length" class="empty">
-            No roots match. Try fewer letters, or clear Roots only to search everything.
+            {{ query.trim() && rootsOnly
+                ? "No roots match. Try fewer letters, or clear Roots only to search everything."
+                : "No roots match this etymology filter." }}
         </p>
-        <template v-if="!error && (!query.trim() || (rootsOnly && shown.length))">
+        <template v-if="showTable">
             <nav class="letters serif" aria-label="Jump to a letter">
                 <a
                     v-for="[letter] in groups"
@@ -126,19 +147,31 @@ const router = useRouter()
 const query = ref(String(route.query.q || ''))
 const rootsOnly = ref(route.query.roots === '1')
 const regex = ref(route.query.regex === '1')
-// The search, Roots only and Regular expression live in the address, so Back returns to them.
-watch([query, rootsOnly, regex], ([q, roots, pattern]) => router.replace({
+const validEtymologyFilters = new Set(['', 'missing', 'uncertain', 'added'])
+function readEtymologyFilter(raw: unknown) {
+    const value = String(raw || '')
+    return validEtymologyFilters.has(value) ? value : ''
+}
+const etymologyFilter = ref(readEtymologyFilter(route.query.etymology))
+// The search, Roots only, Regular expression and Etymology filter live in the address, so Back returns to them.
+watch([query, rootsOnly, regex, etymologyFilter], ([q, roots, pattern, etymology]) => router.replace({
     query: {
         ...(q ? { q } : {}),
         ...(roots ? { roots: '1' } : {}),
         ...(pattern ? { regex: '1' } : {}),
+        ...(etymology ? { etymology } : {}),
     },
 }))
 watch(() => route.query, (value) => {
     query.value = String(value.q || '')
     rootsOnly.value = value.roots === '1'
     regex.value = value.regex === '1'
+    etymologyFilter.value = readEtymologyFilter(value.etymology)
 })
+const {
+    load: loadEtymologies,
+    etymology: entryEtymology,
+} = useEntryEtymologies()
 // Counted on the server, which ignores decisions on suggestions no longer in the data.
 const [
     {
@@ -154,6 +187,7 @@ const [
 ] = await Promise.all([
     useFetch('/api/glossary/roots'),
     useFetch('/api/glossary/proposals/undecided'),
+    loadEtymologies(),
 ])
 const roots = computed(() => data.value || [])
 const showRootsError = computed(() => !!error.value && error.value.statusCode !== 401)
@@ -184,10 +218,11 @@ const volumes = computed(() => [...new Set(roots.value.filter(root => !root.prop
     })))
 const letters = computed(() => [...new Set(roots.value.filter(root => !root.proposed)
     .map(root => rootLetter(root.root)))])
-// Roots only filters this list in place instead of showing search results.
-const filtering = computed(() => rootsOnly.value && !!query.value.trim())
+// Roots only and the Etymology filter narrow this list in place instead of showing full-text search results.
+const rootQueryActive = computed(() => rootsOnly.value && !!query.value.trim())
+const filtering = computed(() => rootQueryActive.value || (!query.value.trim() && !!etymologyFilter.value))
 const filter = computed(() => {
-    if (!filtering.value) return {
+    if (!rootQueryActive.value) return {
         matches: null,
         error: '',
     }
@@ -204,11 +239,23 @@ const filter = computed(() => {
         }
     }
 })
+function matchesEtymologyFilter(root: IRootIndexRow) {
+    if (!etymologyFilter.value) return true
+    const hasEditorial = !!entryEtymology(root.id)
+    if (etymologyFilter.value === 'missing') return root.etymologyStatus === 'missing' && !hasEditorial
+    if (etymologyFilter.value === 'uncertain') return root.etymologyStatus === 'uncertain'
+    if (etymologyFilter.value === 'added') return hasEditorial
+    return true
+}
 const shown = computed(() => {
     const matches = filter.value.matches
     if (filter.value.error) return []
-    return matches ? roots.value.filter(root => matches(root.root)) : roots.value
+    return roots.value.filter(root => matchesEtymologyFilter(root) && (!matches || matches(root.root)))
 })
+const showTable = computed(() =>
+    !error.value && ((!query.value.trim() && (!etymologyFilter.value || !!shown.value.length))
+        || (rootsOnly.value && !!shown.value.length))
+)
 const countLabel = computed(() => {
     if (error.value) return ''
     const total = roots.value.length.toLocaleString('en')
@@ -235,6 +282,19 @@ useHead({ title: 'Glossary' })
 }
 .glossary-export select {
   padding: 0.1rem 0.4rem;
+}
+.controls {
+  display: grid;
+  gap: 0.4rem;
+}
+.etymology-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  justify-self: start;
+}
+.etymology-filter select {
+  padding: 0.15rem 0.45rem;
 }
 .letters {
   display: flex;

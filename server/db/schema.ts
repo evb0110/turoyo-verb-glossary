@@ -168,3 +168,38 @@ export const proposalReviewEvent = pgTable('proposal_review_event', {
     check('proposal_review_event_comment_check', sql`${table.comment} IS NULL OR length(${table.comment}) <= 5000`),
     check('proposal_review_event_edit_check', sql`${table.edited} IS NULL OR (${table.verdict} = 'accept' AND jsonb_typeof(${table.edited}) = 'object' AND ${table.edited} ? 'text' AND jsonb_typeof(${table.edited}->'text') = 'string' AND length(btrim(${table.edited}->>'text')) BETWEEN 1 AND 20000 AND octet_length(${table.edited}::text) <= 200000)`),
 ])
+
+// One row per entry with an active editorial etymology. Static entry JSON is never rewritten.
+export const entryEtymology = pgTable('entry_etymology', {
+    entryId: text('entry_id').primaryKey(),
+    id: text('id').notNull().unique(),
+    userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
+    userName: text('user_name').notNull(),
+    text: text('text').notNull(),
+    comment: text('comment'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, table => [
+    index('entry_etymology_user_idx').on(table.userId),
+    check('entry_etymology_entry_check', sql`length(btrim(${table.entryId})) BETWEEN 1 AND 200`),
+    check('entry_etymology_text_check', sql`length(btrim(${table.text})) BETWEEN 1 AND 10000`),
+    check('entry_etymology_comment_check', sql`${table.comment} IS NULL OR length(${table.comment}) <= 5000`),
+])
+
+// Immutable audit log of editorial etymology saves, undos and explicit clears.
+export const entryEtymologyEvent = pgTable('entry_etymology_event', {
+    id: text('id').primaryKey(),
+    entryId: text('entry_id').notNull(),
+    userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
+    userName: text('user_name').notNull(),
+    text: text('text'),
+    comment: text('comment'),
+    previousEtymologyId: text('previous_etymology_id'),
+    undoneEtymologyId: text('undone_etymology_id'),
+    clearedEtymologyId: text('cleared_etymology_id'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, table => [
+    index('entry_etymology_event_entry_created_idx').on(table.entryId, table.createdAt, table.id),
+    index('entry_etymology_event_user_idx').on(table.userId),
+    check('entry_etymology_event_action_check', sql`(${table.text} IS NOT NULL AND length(btrim(${table.text})) BETWEEN 1 AND 10000 AND ${table.undoneEtymologyId} IS NULL AND ${table.clearedEtymologyId} IS NULL) OR (${table.text} IS NULL AND ${table.comment} IS NULL AND ${table.undoneEtymologyId} IS NOT NULL AND ${table.clearedEtymologyId} IS NULL) OR (${table.text} IS NULL AND ${table.undoneEtymologyId} IS NULL AND ${table.clearedEtymologyId} IS NOT NULL)`),
+    check('entry_etymology_event_comment_check', sql`${table.comment} IS NULL OR length(${table.comment}) <= 5000`),
+])

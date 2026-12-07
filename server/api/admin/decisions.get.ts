@@ -1,5 +1,6 @@
 import { getProposalDecisionExport } from '~~/server/repositories/reviews/getProposalDecisionExport'
 import { requireApproved } from '~~/server/services/auth/requireApproved'
+import { csvCell } from '~~/server/utils/csvCell'
 
 export default defineEventHandler(async (event) => {
     const user = await requireApproved(event)
@@ -25,12 +26,6 @@ export default defineEventHandler(async (event) => {
         'proposalId', 'verb', 'kind', 'citationTarget', 'machineText', 'editedText',
         'verdict', 'comment', 'reviewer', 'reviewerId', 'date',
     ] as const
-    function cell(value: unknown) {
-        const text = value === null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value)
-        // Prevent spreadsheet formulas while preserving exact source text in the JSON export.
-        const safe = /^[\s]*[=+\-@]/u.test(text) ? `'${text}` : text
-        return `"${safe.replaceAll('"', '""')}"`
-    }
-    return '\uFEFF' + [columns.join(','), ...decisions.map(row => columns.map(key => cell(row[key])).join(','))]
+    return '\uFEFF' + [columns.join(','), ...decisions.map(row => columns.map(key => csvCell(row[key])).join(','))]
         .join('\r\n') + '\r\n'
 })

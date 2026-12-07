@@ -1,15 +1,18 @@
 <template>
     <AdminPageShell description="Users · Manage access and permissions.">
         <section class="decision-export">
-            <h2>Download review decisions</h2>
+            <h2>Download review decisions &amp; etymologies</h2>
             <p>
-                All current team decisions, including edited wording, for applying to the Word glossary. The Word and
-                PDF documents group them by letter, root and stem; CSV and JSON add reviewer IDs for processing.
+                All current team decisions, edited wording and editorial etymologies, for applying to the Word
+                glossary. The Word and PDF documents group them by letter, root and stem; CSV and JSON add reviewer IDs
+                for processing.
             </p>
             <div class="export-links">
                 <DocumentDownload href="/api/glossary/export/decisions" label="Document"/>
-                <a href="/api/admin/decisions?format=csv" download>Download CSV</a>
-                <a href="/api/admin/decisions?format=json" download>Download JSON</a>
+                <a href="/api/admin/decisions?format=csv" download>Decisions CSV</a>
+                <a href="/api/admin/decisions?format=json" download>Decisions JSON</a>
+                <a href="/api/admin/etymologies?format=csv" download>Etymologies CSV</a>
+                <a href="/api/admin/etymologies?format=json" download>Etymologies JSON</a>
             </div>
         </section>
         <UCard class="mt-3">

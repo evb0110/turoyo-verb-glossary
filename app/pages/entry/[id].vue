@@ -24,6 +24,7 @@
             <p v-else class="muted">
                 Suggested new verb. This entry is not in the glossary yet.
             </p>
+            <EntryEtymology :entry-id="id" :entry="entry"/>
             <p v-if="entry?.crossRefs.length" class="small cross-refs">
                 See also
                 <NuxtLink
@@ -92,8 +93,9 @@
                 </nav>
                 <div class="export small">
                     <DocumentDownload :href="exportHref" label="Download"/>
-                    <label v-if="data.proposals.length">
-                        <input v-model="withSuggestions" type="checkbox"/> with suggestions and decisions
+                    <label v-if="data.proposals.length || hasEtymology">
+                        <input v-model="withSuggestions" type="checkbox"/>
+                        with suggestions, decisions and etymology
                     </label>
                 </div>
             </aside>
@@ -172,7 +174,12 @@ const {
     status,
     error: reviewError,
 } = useProposalReviews()
-await load()
+const {
+    load: loadEtymologies,
+    etymology: entryEtymology,
+} = useEntryEtymologies()
+await Promise.all([load(), loadEtymologies()])
+const hasEtymology = computed(() => !!entryEtymology(id.value))
 const modeCookie = useCookie<string>('entry-suggestions', {
     default: () => 'all',
     sameSite: 'lax',
@@ -220,10 +227,10 @@ const visibleProposals = computed(() =>
             ? proposals.value.filter(item => undecidedAtSwitch.value.has(item.id))
             : proposals.value
 )
-// The download includes the suggestions, with the team's decisions, when the page shows them.
+// The download includes suggestions, team decisions and editorial etymology when shown.
 const withSuggestions = ref(mode.value !== 'off')
 const exportHref = computed(() => `/api/glossary/export/entry/${encodeURIComponent(id.value)}${
-    withSuggestions.value && proposals.value.length ? '?suggestions=1' : ''}`)
+    withSuggestions.value && (proposals.value.length || hasEtymology.value) ? '?suggestions=1' : ''}`)
 const placement = computed(() => entryLayout(entry.value, visibleProposals.value))
 const layouts = computed(() => placement.value.layouts)
 const idiomProposals = computed(() => placement.value.idiomProposals)

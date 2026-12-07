@@ -1,3 +1,4 @@
+import { getEntryEtymologies } from '~~/server/repositories/etymologies/getEntryEtymologies'
 import { getEntries } from '~~/server/repositories/glossary/getEntries'
 import { getEntryIndex } from '~~/server/repositories/glossary/getEntryIndex'
 import { getEntryProposals } from '~~/server/repositories/glossary/getEntryProposals'
@@ -10,24 +11,31 @@ import { exportContext } from '~~/server/utils/exportContext'
 import { readExportFormat } from '~~/server/utils/readExportFormat'
 import { sendDocument } from '~~/server/utils/sendDocument'
 
-// Every current team decision for the editors, from the same data as the admin CSV/JSON download.
-// Open to every approved user, who can already read each decision, reviewer, comment and edit on the site;
-// it leaves out the reviewer IDs that the admin download carries. The decisions themselves are the revision:
-// any saved, edited or undone decision makes a new document, and parts listed before it are refused.
+// Every current team decision and editorial etymology for the editors, for applying to the Word glossary.
+// Open to every approved user; leaves out the reviewer IDs that admin CSV/JSON downloads carry.
+// The decisions and etymologies themselves are the revision.
 export default defineEventHandler(async (event) => {
     const format = readExportFormat(event)
-    const rows = await getProposalDecisionExport()
+    const [rows, etymologies] = await Promise.all([
+        getProposalDecisionExport(),
+        getEntryEtymologies(),
+    ])
     return sendDocument(event, format, {
         key: 'decisions',
-        revision: JSON.stringify(rows),
+        revision: JSON.stringify([rows, etymologies]),
         build: async () => {
-            const entryIds = [...new Set(rows.map(row => row.entryId))]
+            const entryIds = [...new Set([
+                ...rows.map(row => row.entryId),
+                ...etymologies.map(item => item.entryId),
+            ])]
             const proposals = new Map((await Promise.all(entryIds.map(id => getEntryProposals(id))))
                 .flat().map(proposal => [proposal.id, proposal]))
             const roots = buildRootIndex(await getEntryIndex(), await getProposalIndex(), await getNewRootProposals())
             return buildDecisionsDocument({
                 rows,
+                etymologies,
                 order: roots.map(root => root.id),
+                rootLabels: new Map(roots.map(root => [root.id, root.root])),
                 entries: new Map((await getEntries(entryIds)).map(entry => [entry.id, entry])),
                 proposals,
                 context: exportContext(event),

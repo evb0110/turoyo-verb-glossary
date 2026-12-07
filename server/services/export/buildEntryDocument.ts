@@ -3,6 +3,7 @@ import { exportFront } from '~~/server/services/export/exportFront'
 import type { IExportContext } from '~~/server/types/export/IExportContext'
 import type { IExportDocument } from '~~/server/types/export/IExportDocument'
 import type { IEntry } from '#shared/types/IEntry'
+import type { IEntryEtymology } from '#shared/types/IEntryEtymology'
 import type { IProposal } from '#shared/types/IProposal'
 import type { IProposalReview } from '#shared/types/IProposalReview'
 import { volumeLabel } from '#shared/utils/volumeLabel'
@@ -12,6 +13,7 @@ interface IEntryDocumentInput {
     entry: IEntry | null
     proposals: IProposal[] | null // null: the entry only
     reviews: ReadonlyMap<string, IProposalReview>
+    etymology?: IEntryEtymology | null
     context: IExportContext
 }
 
@@ -35,6 +37,7 @@ export function buildEntryDocument(input: IEntryDocumentInput): IExportDocument 
         entry,
         proposals,
         reviews: input.reviews,
+        etymology: input.etymology || null,
         level: 1,
     })
     const headings = blocks.filter(block => block.type === 'heading' && block.level <= 3).length

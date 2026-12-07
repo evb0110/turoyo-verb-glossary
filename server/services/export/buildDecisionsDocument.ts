@@ -4,6 +4,7 @@ import type { IExportContext } from '~~/server/types/export/IExportContext'
 import type { IExportDocument } from '~~/server/types/export/IExportDocument'
 import type { TDocBlock } from '~~/server/types/export/TDocBlock'
 import type { IEntry } from '#shared/types/IEntry'
+import type { IEntryEtymology } from '#shared/types/IEntryEtymology'
 import type { IProposal } from '#shared/types/IProposal'
 import type { IProposalDecisionExport } from '#shared/types/IProposalDecisionExport'
 import type { IProposalEdit } from '#shared/types/IProposalEdit'
@@ -18,7 +19,9 @@ import { verdictLabel } from '#shared/utils/verdictLabel'
 
 interface IDecisionsDocumentInput {
     rows: IProposalDecisionExport[]
+    etymologies?: IEntryEtymology[]
     order: string[] // entry ids in glossary order, then verbs only proposed so far
+    rootLabels?: ReadonlyMap<string, string>
     entries: ReadonlyMap<string, IEntry>
     proposals: ReadonlyMap<string, IProposal>
     context: IExportContext
@@ -73,11 +76,18 @@ export function buildDecisionsDocument(input: IDecisionsDocumentInput): IExportD
     const proposalPosition = new Map([...input.proposals.keys()].map((id, n) => [id, n]))
     const byEntry = new Map<string, IProposalDecisionExport[]>()
     for (const row of input.rows) byEntry.set(row.entryId, [...(byEntry.get(row.entryId) || []), row])
-    const entryIds = [...byEntry.keys()].toSorted((a, b) =>
+    const etymologyByEntry = new Map((input.etymologies || []).map(item => [item.entryId, item]))
+    const entryIds = [...new Set([...byEntry.keys(), ...etymologyByEntry.keys()])].toSorted((a, b) =>
         (position.get(a) ?? Infinity) - (position.get(b) ?? Infinity) || a.localeCompare(b))
+    function verbLabel(id: string) {
+        return byEntry.get(id)?.[0]?.verb
+            || input.entries.get(id)?.root
+            || input.rootLabels?.get(id)
+            || id.replaceAll('-', ' ')
+    }
     const letters = new Map<string, string[]>()
     for (const id of entryIds) {
-        const letter = rootLetter(byEntry.get(id)![0]!.verb)
+        const letter = rootLetter(verbLabel(id))
         letters.set(letter, [...(letters.get(letter) || []), id])
     }
     const blocks: TDocBlock[] = []
@@ -95,18 +105,47 @@ export function buildDecisionsDocument(input: IDecisionsDocumentInput): IExportD
         })
         for (const id of ids) {
             const entry = input.entries.get(id)
-            const rows = byEntry.get(id)!
+            const rows = byEntry.get(id) || []
+            const etymology = etymologyByEntry.get(id)
             blocks.push({
                 type: 'heading',
                 level: 2,
                 id: `entry:${id}`,
-                runs: [{ text: rows[0]!.verb }],
+                runs: [{ text: verbLabel(id) }],
             })
             if (!entry) blocks.push({
                 type: 'paragraph',
                 style: 'note',
                 runs: [{ text: 'Suggested new verb, not in the glossary yet.' }],
             })
+            if (etymology) {
+                blocks.push({
+                    type: 'heading',
+                    level: 3,
+                    id: `etymology:${id}`,
+                    runs: [{ text: 'Editorial etymology' }],
+                })
+                if (entry?.head) blocks.push({
+                    type: 'paragraph',
+                    style: 'body',
+                    runs: [{ text: `Now: ${entry.head}` }],
+                })
+                blocks.push({
+                    type: 'paragraph',
+                    style: 'body',
+                    runs: [{ text: `Etymology: ${etymology.text}` }],
+                })
+                if (etymology.comment) blocks.push({
+                    type: 'paragraph',
+                    style: 'body',
+                    runs: [{ text: `Comment: ${etymology.comment}` }],
+                })
+                blocks.push({
+                    type: 'paragraph',
+                    style: 'note',
+                    runs: [{ text: `${etymology.userName}, ${formatReviewDate(etymology.createdAt)}` }],
+                })
+            }
             const stems = new Map<string, {
                 label: string
                 position: number
@@ -182,14 +221,18 @@ export function buildDecisionsDocument(input: IDecisionsDocumentInput): IExportD
         }
     }
     const total = input.rows.length.toLocaleString('en')
+    const etymologyCount = etymologyByEntry.size
+    const etymologyNote = etymologyCount
+        ? ` Plus ${etymologyCount.toLocaleString('en')} editorial ${etymologyCount === 1 ? 'etymology' : 'etymologies'}.`
+        : ''
     return {
         fileName: `turoyo-glossary-decisions-${input.context.generated.toISOString().slice(0, 10)}`,
         title: 'Turoyo Verb Glossary: editorial decisions',
-        subject: `${total} current team decisions on machine suggestions`,
-        keywords: ['Turoyo', 'glossary', 'editorial decisions'],
-        front: exportFront('Editorial decisions', 'Current team decisions on the machine suggestions', [
+        subject: `${total} current team decisions on machine suggestions${etymologyNote}`,
+        keywords: ['Turoyo', 'glossary', 'editorial decisions', 'etymology'],
+        front: exportFront('Editorial decisions', 'Current team decisions and editorial etymologies', [
             `${total} decisions: ${counts.accept} accepted or noted, ${counts.reject} rejected or dismissed, `
-            + `${counts.discuss} left for discussion. Only the current decision on each suggestion is listed.`,
+            + `${counts.discuss} left for discussion.${etymologyNote} Only the current decision on each suggestion is listed.`,
             'The suggestions come from a machine reading of the texts and proofreading of the glossary. '
             + '“Suggested” is the machine’s wording; “Accepted wording” is the reviewer’s edit, to be applied instead.',
         ], input.context),
