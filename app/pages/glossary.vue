@@ -24,19 +24,25 @@
             </span>
         </div>
         <SearchExplorer v-model="query" v-model:roots-only="rootsOnly" v-model:regex="regex"/>
-        <p v-if="undecidedError" class="error" role="alert">
+        <p v-if="showUndecidedError" class="error" role="alert">
             The Undecided counts could not be loaded, so that column is empty.
             <button type="button" class="btn-link" @click="refreshUndecided()">
                 Try again
             </button>
         </p>
-        <p v-if="filter.error" class="error" role="alert">
+        <p v-if="showRootsError" class="error" role="alert">
+            The glossary could not be loaded.
+            <button type="button" class="btn-link" @click="refreshRoots()">
+                Try again
+            </button>
+        </p>
+        <p v-else-if="filter.error" class="error" role="alert">
             {{ filter.error }}
         </p>
-        <p v-else-if="filtering && !shown.length" class="empty">
+        <p v-else-if="!error && filtering && !shown.length" class="empty">
             No roots match. Try fewer letters, or clear Roots only to search everything.
         </p>
-        <template v-if="!query.trim() || (rootsOnly && shown.length)">
+        <template v-if="!error && (!query.trim() || (rootsOnly && shown.length))">
             <nav class="letters serif" aria-label="Jump to a letter">
                 <a
                     v-for="[letter] in groups"
@@ -105,9 +111,6 @@
                 </tbody>
             </table>
         </template>
-        <p v-if="error" class="error">
-            The glossary could not be loaded. Please try again.
-        </p>
     </div>
 </template>
 
@@ -136,17 +139,27 @@ watch(() => route.query, (value) => {
     rootsOnly.value = value.roots === '1'
     regex.value = value.regex === '1'
 })
-const {
-    data,
-    error,
-} = await useFetch('/api/glossary/roots')
-const roots = computed(() => data.value || [])
 // Counted on the server, which ignores decisions on suggestions no longer in the data.
-const {
-    data: undecidedByEntry,
-    error: undecidedError,
-    refresh: refreshUndecided,
-} = await useFetch('/api/glossary/proposals/undecided')
+const [
+    {
+        data,
+        error,
+        refresh: refreshRoots,
+    },
+    {
+        data: undecidedByEntry,
+        error: undecidedError,
+        refresh: refreshUndecided,
+    },
+] = await Promise.all([
+    useFetch('/api/glossary/roots'),
+    useFetch('/api/glossary/proposals/undecided'),
+])
+const roots = computed(() => data.value || [])
+const showRootsError = computed(() => !!error.value && error.value.statusCode !== 401)
+const showUndecidedError = computed(() =>
+    !error.value && !!undecidedError.value && undecidedError.value.statusCode !== 401
+)
 function undecided(root: IRootIndexRow) {
     return undecidedByEntry.value?.[root.id] || 0
 }
@@ -197,6 +210,7 @@ const shown = computed(() => {
     return matches ? roots.value.filter(root => matches(root.root)) : roots.value
 })
 const countLabel = computed(() => {
+    if (error.value) return ''
     const total = roots.value.length.toLocaleString('en')
     return filtering.value ? `${shown.value.length.toLocaleString('en')} of ${total} roots` : `${total} roots`
 })

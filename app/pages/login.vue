@@ -2,8 +2,11 @@
     <main class="auth-page">
         <div class="auth-box">
             <h1>Turoyo Verb Glossary</h1>
+            <p v-if="expired" class="error" role="status">
+                Your session expired. Sign in again to continue.
+            </p>
             <p>Sign in with your Google account to use the glossary and review suggested changes.</p>
-            <button class="btn btn-primary sign-in" :disabled="loading" @click="signIn">
+            <button class="btn btn-primary sign-in" :disabled="loading" @click="startSignIn">
                 <svg class="google" aria-hidden="true" viewBox="0 0 24 24">
                     <path
                         fill="currentColor"
@@ -33,10 +36,17 @@
 
 <script setup lang="ts">
 useHead({ title: 'Sign in' })
+const route = useRoute()
 const {
     signIn,
     loading,
+    sessionExpired,
 } = useAuth()
+const expired = computed(() => route.query.expired === '1' || sessionExpired.value)
+function startSignIn() {
+    const redirect = Array.isArray(route.query.redirect) ? route.query.redirect[0] : route.query.redirect
+    return signIn(redirect || undefined)
+}
 
 definePageMeta({ layout: false })
 </script>

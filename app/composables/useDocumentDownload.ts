@@ -12,6 +12,7 @@ function fileName(header: string | null, fallback: string) {
 // a revision that has since changed (a decision was saved meanwhile) answers 409, and the parts are listed anew.
 // reset() starts afresh for another scope: the request in flight is cancelled and any late answer to it ignored.
 export function useDocumentDownload() {
+    const { expireSession } = useAuth()
     const pending = ref('')
     const slow = ref(false)
     const error = ref('')
@@ -64,6 +65,10 @@ export function useDocumentDownload() {
             }
             if (response.status === 409) {
                 stale.value = true
+                return
+            }
+            if (response.status === 401) {
+                expireSession()
                 return
             }
             if (!response.ok) throw new Error(String(response.status))

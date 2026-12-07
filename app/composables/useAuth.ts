@@ -1,7 +1,9 @@
 import { createAuthClient } from 'better-auth/vue'
+import { safeRedirectTarget } from '~/utils/safeRedirectTarget'
 import type { IAuthUser } from '#shared/types/IAuthUser'
 
 let authClient: ReturnType<typeof createAuthClient> | null = null
+let revalidating: Promise<void> | null = null
 
 function getAuthClient() {
     if (authClient) return authClient
@@ -19,6 +21,7 @@ export const useAuth = () => {
     const user = useState<IAuthUser | null>('auth:user', () => null)
     const loading = useState<boolean>('auth:loading', () => false)
     const sessionStatus = useState<'idle' | 'loading' | 'authenticated' | 'guest'>('auth:sessionStatus', () => 'idle')
+    const sessionExpired = useState<boolean>('auth:sessionExpired', () => false)
 
     const isSessionKnown = computed(() =>
         sessionStatus.value === 'authenticated' || sessionStatus.value === 'guest'
@@ -31,7 +34,7 @@ export const useAuth = () => {
 
     const pendingKey = 'turoyo-verb-glossary:auth-returning'
 
-    const signIn = async () => {
+    const signIn = async (redirectTo?: string) => {
         loading.value = true
         try {
             if (typeof window !== 'undefined') {
@@ -40,7 +43,7 @@ export const useAuth = () => {
             sessionStatus.value = 'loading'
             await client.signIn.social({
                 provider: 'google',
-                callbackURL: '/',
+                callbackURL: safeRedirectTarget(redirectTo),
             })
         }
         catch (error) {
@@ -54,6 +57,14 @@ export const useAuth = () => {
         }
     }
 
+    const expireSession = () => {
+        if (sessionStatus.value === 'authenticated' || user.value) {
+            sessionExpired.value = true
+        }
+        user.value = null
+        sessionStatus.value = 'guest'
+    }
+
     const checkSession = async () => {
         if (sessionStatus.value === 'authenticated' && user.value) {
             return
@@ -65,6 +76,7 @@ export const useAuth = () => {
             const response = await $fetch<IAuthUser | null>('/api/user/me')
             user.value = response
             sessionStatus.value = response ? 'authenticated' : 'guest'
+            if (response) sessionExpired.value = false
         }
         catch (error) {
             console.error('Session check error:', error)
@@ -78,11 +90,35 @@ export const useAuth = () => {
         }
     }
 
+    // Re-check the session quietly when returning to an open tab; ignore transient network errors.
+    const revalidateSession = async () => {
+        if (revalidating) return revalidating
+        revalidating = (async () => {
+            try {
+                const response = await $fetch<IAuthUser | null>('/api/user/me')
+                user.value = response
+                sessionStatus.value = response ? 'authenticated' : 'guest'
+                if (response) sessionExpired.value = false
+            }
+            catch (error) {
+                const status = (error as { statusCode?: number
+                    response?: { status?: number } }).statusCode
+                    ?? (error as { response?: { status?: number } }).response?.status
+                if (status === 401) expireSession()
+            }
+            finally {
+                revalidating = null
+            }
+        })()
+        return revalidating
+    }
+
     const signOut = async () => {
         try {
             await client.signOut()
             user.value = null
             sessionStatus.value = 'guest'
+            sessionExpired.value = false
             if (typeof window !== 'undefined') {
                 window.sessionStorage.removeItem(pendingKey)
             }
@@ -96,6 +132,7 @@ export const useAuth = () => {
         user,
         loading,
         sessionStatus,
+        sessionExpired,
         isSessionKnown,
         isAdmin,
         isPending,
@@ -104,5 +141,7 @@ export const useAuth = () => {
         signIn,
         signOut,
         checkSession,
+        expireSession,
+        revalidateSession,
     }
 }

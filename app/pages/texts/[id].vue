@@ -47,7 +47,7 @@ const {
     data,
     error,
 } = await useFetch(() => `/api/glossary/texts/${encodeURIComponent(String(route.params.id))}`)
-if (error.value)
+if (error.value && error.value.statusCode !== 401)
     throw createError({
         statusCode: error.value.statusCode || 500,
         statusMessage: 'Text could not be loaded.',

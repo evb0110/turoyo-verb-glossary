@@ -156,7 +156,7 @@ const {
     data,
     error,
 } = await useFetch(() => `/api/glossary/entries/${encodeURIComponent(id.value)}`)
-if (error.value)
+if (error.value && error.value.statusCode !== 401)
     throw createError({
         statusCode: error.value.statusCode || 500,
         statusMessage: 'Entry could not be loaded.',

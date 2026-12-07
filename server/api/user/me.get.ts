@@ -1,6 +1,7 @@
 import { getCurrentUser } from '~~/server/repositories/auth/getCurrentUser'
 
 export default defineEventHandler(async (event) => {
+    setResponseHeader(event, 'cache-control', 'private, no-store')
     try {
         const userData = await getCurrentUser(event)
 

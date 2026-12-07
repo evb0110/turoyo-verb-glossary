@@ -1,19 +1,16 @@
-import { auth } from '~~/server/lib/auth'
-import { getUserById } from '~~/server/repositories/auth/getUserById'
+import { getCurrentUser } from '~~/server/repositories/auth/getCurrentUser'
 import { checkAdminRole } from '~~/server/services/checkAdminRole'
 import type { H3Event } from 'h3'
 
 export async function requireAdmin(event: H3Event) {
-    const session = await auth.api.getSession({ headers: event.headers })
+    const currentUser = await getCurrentUser(event)
 
-    if (!session?.user) {
+    if (!currentUser) {
         throw createError({
             statusCode: 401,
             statusMessage: 'Unauthorized',
         })
     }
-
-    const currentUser = await getUserById(session.user.id)
 
     const authResult = checkAdminRole(currentUser)
 
